@@ -88,21 +88,26 @@ typedef struct elst_s {
   uint32_t num_entries;
 } elst_t;
 static int edts(FILE * f, const char * id, uint64_t sz) {
-  printf("      %s %lld\n", id, sz);
   if (0 == strcmp(id, "elst")) {
     elst_t hdr;
     CHK(fread(&hdr, sizeof(elst_t), 1, f), "Error reading edit entry");
     int n = flip32(hdr.num_entries);
-    printf("        num. entries: %d\n", n);
     CHK(n * 12 + 16 == sz, "Entries are misaligned");
     for (int i = 0; i < n; i++) {
       uint32_t dur; CHK(read_u32(f, &dur), "Error reading edit entry duration");
       uint32_t tim; CHK(read_u32(f, &tim), "Error reading edit entry media time");
       uint32_t rti; CHK(read_u32(f, &rti), "Error reading edit entry media rate");
       float rate = (float)rti / (float)0x10000;
-      printf("        - %d %d %f\n", dur, tim, rate);
+      printf("      - %d %d %f\n", dur, tim, rate);
     }
+  } else {
+    printf("      %s %lld\n", id, sz);
   }
+  return 0;
+}
+
+static int mdia(FILE * f, const char * id, uint64_t sz) {
+  printf("      %s %lld\n", id, sz);
   return 0;
 }
 
@@ -121,6 +126,8 @@ static int trak(FILE * f, const char * id, uint64_t sz) {
     printf("      track id = %d\n", flip32(hdr.track_id));
   } else if (0 == strcmp(id, "edts")) {
     CHK0(loop_atoms(f, sz - 8, edts));
+  } else if (0 == strcmp(id, "mdia")) {
+    CHK0(loop_atoms(f, sz - 8, mdia));
   }
   return 0;
 }
