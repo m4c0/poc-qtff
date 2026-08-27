@@ -106,8 +106,16 @@ static int edts(FILE * f, const char * id, uint64_t sz) {
   return 0;
 }
 
+static int stbl(FILE * f, const char * id, uint64_t sz) {
+  printf("          %s %lld\n", id, sz);
+  return 0;
+}
+
 static int minf(FILE * f, const char * id, uint64_t sz) {
   printf("        %s %lld\n", id, sz);
+  if (0 == strcmp(id, "stbl")) {
+    CHK0(loop_atoms(f, sz - 8, stbl));
+  }
   return 0;
 }
 
