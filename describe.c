@@ -76,8 +76,28 @@ static int loop_atoms(FILE * f, int64_t asz, int (*atom)(FILE *, const char *, u
   return 0;
 }
 
+typedef struct tkhd_s {
+  char version;
+  char flags[3];
+  uint32_t ctime;
+  uint32_t mtime;
+  uint32_t track_id;
+} tkhd_t;
+static int trak(FILE * f, const char * id, uint64_t sz) {
+  printf("    %s %lld\n", id, sz);
+  if (0 == strcmp(id, "tkhd")) {
+    tkhd_t hdr;
+    CHK(fread(&hdr, sizeof(tkhd_t), 1, f), "Error reading track header");
+    printf("      track id = %d\n", flip32(hdr.track_id));
+  }
+  return 0;
+}
+
 static int moov(FILE * f, const char * id, uint64_t sz) {
   printf("  %s %lld\n", id, sz);
+  if (0 == strcmp(id, "trak")) {
+    loop_atoms(f, sz - 8, trak);
+  }
   return 0;
 }
 static int root(FILE * f, const char * id, uint64_t sz) {
