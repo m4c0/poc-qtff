@@ -40,6 +40,54 @@ static int tell_until_eof(FILE * f, long * res) {
   return 0;
 }
 
+static int read_hdr(FILE * f, uint64_t * sz, char id[5]) {
+  unsigned sz4;
+  CHK(fread(&sz4, 4, 1, f), "Error reading atom size");
+  CHK(fread(id, 4, 1, f), "Error reading atom type");
+
+  if (sz4 == 0) {
+    long eof;
+    CHK0(tell_until_eof(f, &eof));
+    *sz = eof + 8;
+  } else if (sz4 == 1) {
+    CHK(fread(sz, 8, 1, f), "Error reading extended size");
+    *sz = flip64(*sz);
+  } else {
+    *sz = flip32(sz4);
+  }
+
+  return 0;
+}
+
+static int loop_atoms(FILE * f, int64_t asz, int (*atom)(FILE *, const char *, uint64_t)) {
+  while (asz > 0) {
+    long now;
+    CHK0(tell(f, &now));
+
+    uint64_t sz;
+    char id[5] = {0};
+    CHK0(read_hdr(f, &sz, id));
+
+    CHK0(atom(f, id, sz));
+
+    asz -= sz;
+    CHK(0 == fseek(f, now + sz, SEEK_SET), "Error skipping atom");
+  }
+  return 0;
+}
+
+static int moov(FILE * f, const char * id, uint64_t sz) {
+  printf("  %s %lld\n", id, sz);
+  return 0;
+}
+static int root(FILE * f, const char * id, uint64_t sz) {
+  printf("%s %lld\n", id, sz);
+  if (0 == strcmp(id, "moov")) {
+    loop_atoms(f, sz - 8, moov);
+  }
+  return 0;
+}
+
 int main(int argc, char ** argv) {
   CHK(argc == 2, "Usage: %s <file.mov>", argv[0]);
 
@@ -48,37 +96,9 @@ int main(int argc, char ** argv) {
 
   long fsz = 0;
   CHK0(tell_until_eof(f, &fsz));
-  printf("file size: %ld\n", fsz);
+  printf("total file size: %ld\n", fsz);
 
-  while (1) {
-    unsigned sz4;
-    CHK(fread(&sz4, 4, 1, f), "Error reading atom size");
-    char id[5] = {0};
-    CHK(fread(id, 4, 1, f), "Error reading atom type");
-
-    uint64_t sz;
-    if (sz4 == 0) {
-      long eof;
-      CHK0(tell_until_eof(f, &eof));
-      sz = eof + 8;
-    } else if (sz4 == 1) {
-      CHK(fread(&sz, 8, 1, f), "Error reading extended size");
-      sz = flip64(sz);
-    } else {
-      sz = flip32(sz4);
-    }
-
-    printf("%s %lld\n", id, sz);
-    if (0 == strcmp(id, "moov")) {
-      CHK(0 == fseek(f, sz - 8, SEEK_CUR), "Error skipping atom");
-    } else {
-      CHK(0 == fseek(f, sz - 8, SEEK_CUR), "Error skipping atom");
-    }
-
-    long tmp = ftell(f);
-    CHK(tmp > 0, "Error checking file position");
-    if (tmp >= fsz) break;
-  }
+  CHK0(loop_atoms(f, fsz, root));
 
   fclose(f);
 }
