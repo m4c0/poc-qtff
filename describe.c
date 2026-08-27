@@ -106,8 +106,27 @@ static int edts(FILE * f, const char * id, uint64_t sz) {
   return 0;
 }
 
+static int minf(FILE * f, const char * id, uint64_t sz) {
+  printf("        %s %lld\n", id, sz);
+  return 0;
+}
+
+typedef struct mdhd_s {
+  char version;
+  char flags[3];
+  uint32_t ctime;
+  uint32_t mtime;
+  uint32_t time_scale;
+} mdhd_t;
 static int mdia(FILE * f, const char * id, uint64_t sz) {
   printf("      %s %lld\n", id, sz);
+  if (0 == strcmp(id, "mdhd")) {
+    mdhd_t hdr;
+    CHK(fread(&hdr, sizeof(mdhd_t), 1, f), "Error reading track header");
+    printf("        timescale %d\n", flip32(hdr.time_scale));
+  } else if (0 == strcmp(id, "minf")) {
+    CHK0(loop_atoms(f, sz - 8, minf));
+  }
   return 0;
 }
 
