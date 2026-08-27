@@ -25,6 +25,12 @@ static inline unsigned flip64(uint64_t i) {
     (i & 0xFF00000000000000ull) >> 56;
 }
 
+static int read_u32(FILE * f, uint32_t * i) {
+  int res = fread(i, 4, 1, f);
+  *i = flip32(*i);
+  return res;
+}
+
 static int tell(FILE * f, long * res) {
   *res = ftell(f);
   CHK(*res >= 0, "Error checking file position");
@@ -42,7 +48,7 @@ static int tell_until_eof(FILE * f, long * res) {
 
 static int read_hdr(FILE * f, uint64_t * sz, char id[5]) {
   unsigned sz4;
-  CHK(fread(&sz4, 4, 1, f), "Error reading atom size");
+  CHK(read_u32(f, &sz4), "Error reading atom size");
   CHK(fread(id, 4, 1, f), "Error reading atom type");
 
   if (sz4 == 0) {
@@ -53,7 +59,7 @@ static int read_hdr(FILE * f, uint64_t * sz, char id[5]) {
     CHK(fread(sz, 8, 1, f), "Error reading extended size");
     *sz = flip64(*sz);
   } else {
-    *sz = flip32(sz4);
+    *sz = sz4;
   }
 
   return 0;
@@ -89,6 +95,13 @@ static int edts(FILE * f, const char * id, uint64_t sz) {
     int n = flip32(hdr.num_entries);
     printf("        num. entries: %d\n", n);
     CHK(n * 12 + 16 == sz, "Entries are misaligned");
+    for (int i = 0; i < n; i++) {
+      uint32_t dur; CHK(read_u32(f, &dur), "Error reading edit entry duration");
+      uint32_t tim; CHK(read_u32(f, &tim), "Error reading edit entry media time");
+      uint32_t rti; CHK(read_u32(f, &rti), "Error reading edit entry media rate");
+      float rate = (float)rti / (float)0x10000;
+      printf("        - %d %d %f\n", dur, tim, rate);
+    }
   }
   return 0;
 }
